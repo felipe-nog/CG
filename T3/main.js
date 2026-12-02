@@ -15,6 +15,7 @@ import { setupDayNightLighting } from "./lighting/dayNightLighting.js";
 import { setupEnemySystem } from "./controls/enemyControls.js";
 import { setupKeySystem } from "./controls/keyControls.js";
 import { waitForStart } from "./loading/loadingManager.js";
+import { setupPlayerHealth } from "./controls/playerHealth.js";
 import { setupShieldSystem } from "./controls/shieldControls.js";
 import {
   mountShootingSystem,
@@ -71,6 +72,12 @@ scene.add(camera);
 
 const shootingSystem = setupShootingSystem(scene, camera);
 const shieldSystem = setupShieldSystem(camera);
+const playerHealth = setupPlayerHealth({
+  onDeath: () => {
+    shieldSystem.setHeld(false);
+    fpsControls.unlock(); // libera o mouse para clicar em REINICIAR
+  },
+});
 
 const clock = new THREE.Clock();
 
@@ -115,12 +122,8 @@ const enemySystem = setupEnemySystem(
   camera,
   (position) => keySystem.dropKey(position),
   {
-    // Dano ao jogador: 10% da HP, ou 1% se o escudo estiver erguido.
-    // (A barra de HP ainda será ligada aqui.)
-    onPlayerHit: () => {
-      const damage = shieldSystem.isActive() ? 0.01 : 0.1;
-      console.log(`Jogador atingido: -${damage * 100}% HP`);
-    },
+    // 10% da HP por projétil, ou 1% se o escudo estiver erguido
+    onPlayerHit: () => playerHealth.hit(shieldSystem.isActive()),
   },
 );
 
@@ -144,6 +147,13 @@ function render() {
   }
 
   const delta = clock.getDelta();
+  playerHealth.update(delta);
+
+  if (playerHealth.isDead()) {
+    renderer.render(scene, camera);
+    return;
+  }
+
   const ocorreuColisao = updateMovement(fpsControls, delta, [castelo, plano]);
 
   if (cameraSystem.isOrbital()) {
