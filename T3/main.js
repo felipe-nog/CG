@@ -109,8 +109,19 @@ const portalHalfSize = 3.15 * castelo.scale.x;
 let reiniciandoAposQueda = false;
 
 const keySystem = setupKeySystem(scene, camera, castelo.userData.portalInterior);
-const enemySystem = setupEnemySystem(scene, castelo, camera, (position) =>
-  keySystem.dropKey(position),
+const enemySystem = setupEnemySystem(
+  scene,
+  castelo,
+  camera,
+  (position) => keySystem.dropKey(position),
+  {
+    // Dano ao jogador: 10% da HP, ou 1% se o escudo estiver erguido.
+    // (A barra de HP ainda será ligada aqui.)
+    onPlayerHit: () => {
+      const damage = shieldSystem.isActive() ? 0.01 : 0.1;
+      console.log(`Jogador atingido: -${damage * 100}% HP`);
+    },
+  },
 );
 
 // O jogo só começa quando o jogador clica em START na tela de carregamento.
@@ -146,7 +157,7 @@ function render() {
   shieldSystem.update(delta);
   shootingSystem.setHolster(shieldSystem.getProgress());
 
-  enemySystem.update(delta, lighting.isNight());
+  enemySystem.update(delta, lighting.isNight(), [castelo, plano]);
   keySystem.update(delta);
   shootingSystem.update(delta, [castelo, plano], enemySystem.targets);
 

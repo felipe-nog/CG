@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { clone as cloneSkinned } from "../build/jsm/utils/SkeletonUtils.js";
 import { ENEMY_TYPES, loadEnemyModels } from "../modeling/enemyModels.js";
+import { createEnemyProjectileSystem } from "./enemyProjectiles.js";
 
 const FADE_DURATION = 1.0;
 const HIT_FLASH_DURATION = 0.15;
@@ -8,6 +9,13 @@ const LIGHT_INTENSITY = 150;
 const LIGHT_DISTANCE = 20;
 const BAR_WIDTH = 1.8;
 const BAR_HEIGHT = 0.2;
+
+const AGGRO_RANGE = 24;
+const SHOOT_RANGE = 20;
+const TURN_SPEED = 6;
+const AIM_TOLERANCE = 0.15; // rad
+const SHOOT_COOLDOWN = 1.3;
+const CHARGE_TIME = 0.5; // o orbe cresce antes do disparo
 
 const ENEMY_SPAWNS = [
   { type: "ghost", position: [-20, 20.1, -40], axis: "x", range: 11 },
@@ -110,6 +118,9 @@ function createEnemy(type, template, spawnWorld, patrol, castleScale) {
     healthBar,
     hitRadius,
     hp: config.hp,
+    shootTimer: 1 + Math.random() * 1.5,
+    engaged: false,
+    aimError: Math.PI,
     state: "alive", // alive | dying | dead
     deathTimer: 0,
     flashTimer: 0,
@@ -135,8 +146,18 @@ function forEachMaterial(enemy, callback) {
  * Sistema de inimigos: carrega os modelos, posiciona os 4 inimigos no castelo,
  * move-os (patrulha), recebe dano e dispara `onEnemyDefeated(position)`.
  */
-export function setupEnemySystem(scene, castle, camera, onEnemyDefeated) {
+export function setupEnemySystem(
+  scene,
+  castle,
+  camera,
+  onEnemyDefeated,
+  { onPlayerHit = () => {} } = {},
+) {
   const enemies = [];
+  const projectileSystem = createEnemyProjectileSystem(scene, camera, onPlayerHit);
+  const toPlayer = new THREE.Vector3();
+  const muzzle = new THREE.Vector3();
+  const aimPoint = new THREE.Vector3();
   let night = false;
 
   const targets = []; // interface usada pelo sistema de projéteis
@@ -208,27 +229,34 @@ export function setupEnemySystem(scene, castle, camera, onEnemyDefeated) {
     });
   });
 
+  function turnTowards(enemy, targetYaw, delta) {
+    let diff = targetYaw - enemy.model.rotation.y;
+    diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+    enemy.model.rotation.y += diff * Math.min(1, delta * TURN_SPEED);
+    return Math.abs(diff);
+  }
+
   function move(enemy, delta) {
     const { patrol, config } = enemy;
     const position = enemy.holder.position;
     const axis = patrol.axis;
 
-    position[axis] += patrol.direction * config.speed * delta;
-    if (position[axis] > patrol.max) {
-      position[axis] = patrol.max;
-      patrol.direction = -1;
-    } else if (position[axis] < patrol.min) {
-      position[axis] = patrol.min;
-      patrol.direction = 1;
-    }
+    // Em combate o inimigo para de patrulhar e só gira na direção do jogador
+    if (!enemy.engaged) {
+      position[axis] += patrol.direction * config.speed * delta;
+      if (position[axis] > patrol.max) {
+        position[axis] = patrol.max;
+        patrol.direction = -1;
+      } else if (position[axis] < patrol.min) {
+        position[axis] = patrol.min;
+        patrol.direction = 1;
+      }
 
-    // Vira suavemente para o sentido do movimento
-    const heading = axis === "x" ? patrol.direction : 0;
-    const headingZ = axis === "z" ? patrol.direction : 0;
-    const targetYaw = Math.atan2(heading, headingZ) + config.yawOffset;
-    let diff = targetYaw - enemy.model.rotation.y;
-    diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-    enemy.model.rotation.y += diff * Math.min(1, delta * 5);
+      // Vira suavemente para o sentido do movimento
+      const heading = axis === "x" ? patrol.direction : 0;
+      const headingZ = axis === "z" ? patrol.direction : 0;
+      turnTowards(enemy, Math.atan2(heading, headingZ) + config.yawOffset, delta);
+    }
 
     enemy.time += delta;
     if (config.flying) {
@@ -242,8 +270,45 @@ export function setupEnemySystem(scene, castle, camera, onEnemyDefeated) {
     }
   }
 
-  function update(delta, isNight) {
+  // Decide se o inimigo entra em combate, vira para o jogador e atira
+  function combat(enemy, delta) {
+    toPlayer.subVectors(camera.position, enemy.holder.position);
+    toPlayer.y = 0;
+    const distance = toPlayer.length();
+    enemy.engaged = enemy.holder.visible && distance < AGGRO_RANGE;
+
+    if (!enemy.engaged) {
+      enemy.shootTimer = Math.max(enemy.shootTimer, 1);
+      return;
+    }
+
+    const yaw = Math.atan2(toPlayer.x, toPlayer.z) + enemy.config.yawOffset;
+    enemy.aimError = turnTowards(enemy, yaw, delta);
+
+    enemy.shootTimer -= delta;
+    const ready = distance < SHOOT_RANGE && enemy.aimError < AIM_TOLERANCE;
+    if (enemy.shootTimer <= 0 && ready) {
+      fire(enemy);
+      enemy.shootTimer = SHOOT_COOLDOWN;
+    } else if (enemy.shootTimer <= 0) {
+      enemy.shootTimer = 0; // espera terminar de virar / se aproximar
+    }
+  }
+
+  function fire(enemy) {
+    const { holder, config, hitRadius } = enemy;
+    aimPoint.copy(camera.position);
+    aimPoint.y -= 0.5; // mira no tronco do jogador
+    muzzle.copy(holder.position);
+    muzzle.y += config.height * 0.55;
+    toPlayer.subVectors(aimPoint, muzzle).normalize();
+    muzzle.addScaledVector(toPlayer, hitRadius);
+    projectileSystem.spawn(enemy.type, muzzle, toPlayer);
+  }
+
+  function update(delta, isNight, collisionObjects = []) {
     night = isNight;
+    projectileSystem.update(delta, collisionObjects);
 
     enemies.forEach((enemy) => {
       if (enemy.state === "dead") return;
@@ -259,6 +324,7 @@ export function setupEnemySystem(scene, castle, camera, onEnemyDefeated) {
           scene.remove(enemy.holder);
         }
       } else {
+        combat(enemy, delta);
         move(enemy, delta);
       }
       enemy.mixer?.update(delta);
@@ -271,7 +337,11 @@ export function setupEnemySystem(scene, castle, camera, onEnemyDefeated) {
       });
 
       // Orbe pulsante e barra de vida sempre voltada para a câmera
-      enemy.orb.scale.setScalar(1 + Math.sin(enemy.time * 6) * 0.15);
+      const charge =
+        enemy.state === "alive" && enemy.engaged
+          ? 1 - Math.min(enemy.shootTimer, CHARGE_TIME) / CHARGE_TIME
+          : 0;
+      enemy.orb.scale.setScalar(1 + Math.sin(enemy.time * 6) * 0.15 + charge * 1.2);
       enemy.orb.material.opacity = fadeFactor(enemy);
       enemy.healthBar.quaternion.copy(camera.quaternion);
       enemy.healthBar.children.forEach((part) => {
