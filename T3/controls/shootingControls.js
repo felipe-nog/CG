@@ -23,9 +23,10 @@ export function setupShootingSystem(scene, camera) {
   const direction = new THREE.Vector3();
 
   let cooldown = 0;
+  let holster = 0; // 0 = besta em mãos, 1 = totalmente abaixada (escudo erguido)
 
   function shoot() {
-    if (!shootingEnabled || cooldown > 0 || !dart.userData.ready) return;
+    if (!shootingEnabled || holster > 0.05 || cooldown > 0 || !dart.userData.ready) return;
 
     getMuzzleWorldPosition(muzzle, origin);
     camera.getWorldDirection(direction);
@@ -35,6 +36,13 @@ export function setupShootingSystem(scene, camera) {
     // O dardo sai da besta e só reaparece sobre o trilho quando recarregada
     cooldown = RELOAD_TIME;
     dart.visible = false;
+  }
+
+  // Abaixa a besta para dar lugar ao escudo (usado na troca de armas)
+  function setHolster(value) {
+    holster = value;
+    crossbow.position.y = CROSSBOW_LOCAL_POSITION.y - 0.55 * holster;
+    crossbow.rotation.x = -0.5 * holster;
   }
 
   function update(delta, collisionObjects, targets) {
@@ -59,7 +67,7 @@ export function setupShootingSystem(scene, camera) {
     }
   }
 
-  return { shoot, update };
+  return { shoot, update, setHolster };
 }
 
 export function unMountShootingSystem() {

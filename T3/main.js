@@ -15,6 +15,7 @@ import { setupDayNightLighting } from "./lighting/dayNightLighting.js";
 import { setupEnemySystem } from "./controls/enemyControls.js";
 import { setupKeySystem } from "./controls/keyControls.js";
 import { waitForStart } from "./loading/loadingManager.js";
+import { setupShieldSystem } from "./controls/shieldControls.js";
 import {
   mountShootingSystem,
   setupShootingSystem,
@@ -69,6 +70,7 @@ const { fpsControls, orbitControls } = cameraSystem;
 scene.add(camera);
 
 const shootingSystem = setupShootingSystem(scene, camera);
+const shieldSystem = setupShieldSystem(camera);
 
 const clock = new THREE.Clock();
 
@@ -78,11 +80,18 @@ renderer.domElement.addEventListener("click", () => {
   }
 });
 
-setupMovementControls(() => {
-  if (fpsControls.isLocked && !cameraSystem.isOrbital()) {
-    shootingSystem.shoot();
-  }
-});
+setupMovementControls(
+  () => {
+    if (fpsControls.isLocked && !cameraSystem.isOrbital()) {
+      shootingSystem.shoot();
+    }
+  },
+  (held) => {
+    // Soltar o botão sempre baixa o escudo; levantar exige jogo em primeira pessoa
+    shieldSystem.setHeld(held && fpsControls.isLocked && !cameraSystem.isOrbital());
+  },
+);
+fpsControls.addEventListener("unlock", () => shieldSystem.setHeld(false));
 
 window.addEventListener(
   "resize",
@@ -129,9 +138,13 @@ function render() {
   if (cameraSystem.isOrbital()) {
     orbitControls.update();
     unMountShootingSystem(scene, camera);
+    shieldSystem.setEnabled(false);
   } else {
     mountShootingSystem(scene, camera);
+    shieldSystem.setEnabled(true);
   }
+  shieldSystem.update(delta);
+  shootingSystem.setHolster(shieldSystem.getProgress());
 
   enemySystem.update(delta, lighting.isNight());
   keySystem.update(delta);

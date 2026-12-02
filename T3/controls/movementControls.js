@@ -15,12 +15,16 @@ const jumpSpeed = 10.0;
 let verticalVelocity = 0;
 let isJumping = false;
 let onShoot = null;
+let onShield = null;
 
+// event.button === 0 (esquerdo): atira; event.button === 2 (direito): escudo
 const onMouseDown = (event) => {
-  // event.button === 0 (esquerdo), event.button === 2 (direito)
-  if (event.button === 0 || event.button === 2) {
-    if (onShoot) onShoot();
-  }
+  if (event.button === 0 && onShoot) onShoot();
+  if (event.button === 2 && onShield) onShield(true);
+};
+
+const onMouseUp = (event) => {
+  if (event.button === 2 && onShield) onShield(false);
 };
 
 const onContextMenu = (event) => {
@@ -31,10 +35,12 @@ const onMovementKeyDown = (event) => {
   if (event.code === "Space") event.preventDefault();
 };
 
-export function setupMovementControls(shootCallback) {
+export function setupMovementControls(shootCallback, shieldCallback) {
   onShoot = shootCallback;
+  onShield = shieldCallback;
 
   document.addEventListener("mousedown", onMouseDown);
+  document.addEventListener("mouseup", onMouseUp);
   document.addEventListener("contextmenu", onContextMenu);
   document.addEventListener("keydown", onMovementKeyDown);
 }
