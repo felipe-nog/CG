@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { clone as cloneSkinned } from "../build/jsm/utils/SkeletonUtils.js";
 import { ENEMY_TYPES, loadEnemyModels } from "../modeling/enemyModels.js";
+import { playSound } from "./audioControls.js";
 import { createEnemyProjectileSystem } from "./enemyProjectiles.js";
 
 const FADE_DURATION = 1.0;
@@ -188,7 +189,10 @@ export function setupEnemySystem(
     enemy.flashTimer = HIT_FLASH_DURATION;
     updateHealthBar(enemy);
 
-    if (enemy.hp <= 0) {
+    if (enemy.hp > 0) {
+      playSound(`${enemy.type}Hit`, enemy.holder.position);
+    } else {
+      playSound(`${enemy.type}Death`, enemy.holder.position);
       enemy.state = "dying";
       enemy.deathTimer = 0;
       const dropPosition = enemy.holder.position.clone();
@@ -304,6 +308,7 @@ export function setupEnemySystem(
     toPlayer.subVectors(aimPoint, muzzle).normalize();
     muzzle.addScaledVector(toPlayer, hitRadius);
     projectileSystem.spawn(enemy.type, muzzle, toPlayer);
+    playSound(`${enemy.type}Shoot`, holder.position);
   }
 
   function update(delta, isNight, collisionObjects = []) {

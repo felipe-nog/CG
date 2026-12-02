@@ -17,6 +17,7 @@ import { setupKeySystem } from "./controls/keyControls.js";
 import { waitForStart } from "./loading/loadingManager.js";
 import { setupPlayerHealth } from "./controls/playerHealth.js";
 import { setupVictoryScreen } from "./controls/victoryScreen.js";
+import { playSound, setAudioListener, startAudio } from "./controls/audioControls.js";
 import { setupShieldSystem } from "./controls/shieldControls.js";
 import {
   mountShootingSystem,
@@ -70,11 +71,13 @@ cameraSystem = setupCameraSystem(camera, renderer.domElement);
 const { fpsControls, orbitControls } = cameraSystem;
 
 scene.add(camera);
+setAudioListener(camera);
 
 const shootingSystem = setupShootingSystem(scene, camera);
 const shieldSystem = setupShieldSystem(camera);
 const playerHealth = setupPlayerHealth({
   onDeath: () => {
+    playSound("playerDeath");
     shieldSystem.setHeld(false);
     fpsControls.unlock(); // libera o mouse para clicar em REINICIAR
   },
@@ -126,7 +129,11 @@ const enemySystem = setupEnemySystem(
   (position) => keySystem.dropKey(position),
   {
     // 10% da HP por projétil, ou 1% se o escudo estiver erguido
-    onPlayerHit: () => playerHealth.hit(shieldSystem.isActive()),
+    onPlayerHit: () => {
+      const shielded = shieldSystem.isActive();
+      if (!playerHealth.isDead()) playSound(shielded ? "shieldBlock" : "playerHit");
+      playerHealth.hit(shielded);
+    },
   },
 );
 
@@ -135,6 +142,7 @@ const enemySystem = setupEnemySystem(
 let started = false;
 waitForStart().then(() => {
   started = true;
+  startAudio();
   clock.getDelta(); // descarta o tempo gasto na tela de carregamento
   fpsControls.lock();
 });

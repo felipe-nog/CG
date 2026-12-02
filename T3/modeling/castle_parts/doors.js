@@ -1,6 +1,14 @@
 import * as THREE from "three";
 
+import { playSound } from "../../controls/audioControls.js";
+
 const portas = [];
+
+// Toca o rangido uma vez a cada vez que o jogador entra no raio da porta
+function trackOpening(door, isNear, position) {
+  if (isNear && !door.wasNear) playSound("door", position);
+  door.wasNear = isNear;
+}
 
 // PORTÃO PRINCIPAL
 // Abre/fecha por translação vertical.
@@ -15,6 +23,7 @@ export function registerSlideDoor({ mesh, yFechado, yAberto, distGatilho }) {
     update(camera) {
       mesh.getWorldPosition(posMundo);
       const dist = posMundo.distanceTo(camera.position);
+      trackOpening(this, dist < distGatilho, posMundo);
       if (dist < distGatilho) {
         mesh.position.y = THREE.MathUtils.lerp(mesh.position.y, yAberto, 0.05);
       } else {
@@ -37,6 +46,7 @@ export function registerHingeDoor({ hinge, rotFechada, rotAberta, distGatilho })
     update(camera) {
       hinge.getWorldPosition(posMundo);
       const dist = posMundo.distanceTo(camera.position);
+      trackOpening(this, dist < distGatilho, posMundo);
       if (dist < distGatilho) {
         hinge.rotation.y = THREE.MathUtils.lerp(hinge.rotation.y, rotAberta, 0.05);
       } else {

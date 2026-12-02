@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { playSound } from "./audioControls.js";
 import {
   createKeyMaterial,
   createKeyMesh,
@@ -158,9 +159,13 @@ export function setupKeySystem(scene, camera, portalPuzzle) {
       light.intensity = LIGHT_INTENSITY;
       pedestal.userData.hasKey = true;
       placedKeys.push({ slot, time: 0 });
+      playSound("placeKey");
       updateHud();
 
-      if (placedKeys.length === TOTAL_KEYS && hatch) hatchOpening = true;
+      if (placedKeys.length === TOTAL_KEYS && hatch) {
+        hatchOpening = true;
+        playSound("door"); // abertura do portal
+      }
       return;
     }
   }
@@ -180,6 +185,7 @@ export function setupKeySystem(scene, camera, portalPuzzle) {
         pool.push(drop.slot);
         drops.splice(i, 1);
         collected = Math.min(collected + 1, TOTAL_KEYS - placedKeys.length);
+        playSound("collectKey");
         updateHud();
       }
     }

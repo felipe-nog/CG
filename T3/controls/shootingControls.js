@@ -1,3 +1,4 @@
+import { playSound } from "./audioControls.js";
 import * as THREE from "three";
 import {
   CROSSBOW_LOCAL_POSITION,
@@ -32,6 +33,7 @@ export function setupShootingSystem(scene, camera) {
     camera.getWorldDirection(direction);
 
     projectileSystem.spawnProjectile(origin, direction);
+    playSound("crossbowShoot");
 
     // O dardo sai da besta e só reaparece sobre o trilho quando recarregada
     cooldown = RELOAD_TIME;
