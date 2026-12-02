@@ -91,11 +91,6 @@ function createOverlays() {
   return { flash, death, restartButton: button };
 }
 
-/**
- * HP do jogador: barra na parte inferior da tela, flash vermelho ao ser
- * atingido, modo de invencibilidade (tecla G) e tela de morte com reinício.
- * `onDeath` é chamado uma vez quando a HP chega a zero.
- */
 export function setupPlayerHealth({ onDeath = () => {}, onRestart } = {}) {
   const hud = createHud();
   const overlays = createOverlays();

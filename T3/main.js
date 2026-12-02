@@ -16,6 +16,7 @@ import { setupEnemySystem } from "./controls/enemyControls.js";
 import { setupKeySystem } from "./controls/keyControls.js";
 import { waitForStart } from "./loading/loadingManager.js";
 import { setupPlayerHealth } from "./controls/playerHealth.js";
+import { setupVictoryScreen } from "./controls/victoryScreen.js";
 import { setupShieldSystem } from "./controls/shieldControls.js";
 import {
   mountShootingSystem,
@@ -78,6 +79,8 @@ const playerHealth = setupPlayerHealth({
     fpsControls.unlock(); // libera o mouse para clicar em REINICIAR
   },
 });
+
+const victoryScreen = setupVictoryScreen();
 
 const clock = new THREE.Clock();
 
@@ -149,7 +152,7 @@ function render() {
   const delta = clock.getDelta();
   playerHealth.update(delta);
 
-  if (playerHealth.isDead()) {
+  if (playerHealth.isDead() || victoryScreen.hasWon()) {
     renderer.render(scene, camera);
     return;
   }
@@ -184,7 +187,9 @@ function render() {
     camera.position.y < -1;
   if (caiuNoPortal && !reiniciandoAposQueda) {
     reiniciandoAposQueda = true;
-    window.location.reload();
+    shieldSystem.setHeld(false);
+    fpsControls.unlock(); // libera o mouse para clicar em JOGAR NOVAMENTE
+    victoryScreen.show();
   }
 
   renderer.render(scene, camera);
